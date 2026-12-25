@@ -1,0 +1,144 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>TIMS - Torn Item Market Stocks</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%238b5cf6'/><rect x='6' y='14' width='4' height='10' fill='%233b82f6'/><rect x='14' y='8' width='4' height='10' fill='%233b82f6'/><rect x='22' y='12' width='4' height='10' fill='%23ef4444'/></svg>">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<style>
+:root{--bg:#070b14;--card:#111827cc;--line:#ffffff14;--tx:#e8ecf5;--mut:#8b95ab;--up:#5aa2ff;--dn:#ff6268;--a:#8b5cf6;--b:#22d3ee;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;font:14px/1.5 Inter,system-ui,sans-serif;color:var(--tx);background:radial-gradient(900px 500px at 10% -10%,#4c1d9566,transparent),radial-gradient(800px 500px at 100% 0,#0e749066,transparent),var(--bg) fixed;min-height:100vh;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.wrap{max-width:1280px;margin:auto;padding:14px}
+header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 12px;margin-bottom:10px}
+.brand{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.brand span{color:var(--mut);font-size:12px;letter-spacing:.03em}
+h1{margin:0;font-size:clamp(1.7rem,7vw,2.2rem);line-height:1.1;letter-spacing:-.03em;font-weight:800;background:linear-gradient(90deg,var(--b),var(--a));-webkit-background-clip:text;color:transparent}
+.chip{font-size:12px;color:var(--mut);background:var(--card);border:1px solid var(--line);padding:3px 10px;border-radius:99px;display:inline-block}
+.bar{position:sticky;top:0;z-index:5;padding:8px 0;background:linear-gradient(#070b14f2 80%,transparent)}
+.row{display:flex;gap:8px;margin-bottom:8px}
+input,select{background:#111827;border:1px solid var(--line);color:var(--tx);border-radius:10px;padding:9px 12px;font:inherit;min-width:0}input{flex:1}
+.tabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.tabs button,.rng button,.pills button{background:var(--card);border:1px solid var(--line);color:var(--mut);border-radius:99px;padding:5px 13px;cursor:pointer;white-space:nowrap;font:inherit}
+.tabs button.on,.rng button.on{color:#fff;background:linear-gradient(90deg,var(--a),#0891b2);border-color:transparent}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:99px;overflow:hidden}.seg button{background:var(--card);border:0;color:var(--mut);padding:5px 14px;font:inherit;cursor:pointer}.seg button.on{background:linear-gradient(90deg,var(--a),#0891b2);color:#fff}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+@media(min-width:700px){.grid{grid-template-columns:repeat(3,1fr);gap:14px}}@media(min-width:1000px){.grid{grid-template-columns:repeat(4,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px}
+a.card{display:block;color:inherit;text-decoration:none;content-visibility:auto;contain-intrinsic-size:170px}a.card:hover{border-color:#8b5cf688}
+.nm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}small{color:var(--mut);font-size:11px}
+.pr{display:flex;justify-content:space-between;align-items:baseline;margin:4px 0 2px}.pr b{font-size:16px}
+svg.sp{width:100%;height:56px;display:block}.nodata{height:56px;display:flex;align-items:center;color:var(--mut);font-size:12px}
+.up{color:var(--up)}.dn{color:var(--dn)}
+.back{background:var(--card);border:1px solid var(--line);color:var(--tx);border-radius:12px;padding:9px 16px;font:inherit;font-weight:600;cursor:pointer;margin-bottom:12px}
+.top{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.top h2{margin:0;font-size:clamp(1.2rem,5vw,1.6rem)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:14px 0}.tiles div{background:#ffffff08;border:1px solid var(--line);border-radius:12px;padding:8px 12px}.tiles small{display:block}
+.chead{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px}.chead b{font-size:18px}
+.rng,.pills{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}.pills{margin-bottom:8px}
+.ctl{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.pills button::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--c);margin-right:6px}
+.pills button.on{color:var(--tx);border-color:var(--c);background:color-mix(in srgb,var(--c) 16%,transparent)}
+.ch{height:clamp(280px,56vh,440px);position:relative}canvas{touch-action:pan-y}
+.note{color:var(--mut);font-size:12px;margin:16px 0}
+@media(min-width:521px){.bar{position:sticky}}
+@media(max-width:520px){
+ .wrap{padding:10px}.bar{position:static;background:none}
+ .row input,.row select{min-height:44px}.row select{max-width:46%}
+ .tabs button{min-height:40px;padding:7px 14px}.grid{grid-template-columns:1fr;gap:8px}svg.sp,.nodata{height:72px}
+}
+</style></head><body><div class="wrap">
+<header><div class="brand"><h1>TIMS</h1><span>Torn Item Market Stocks</span></div><span class="chip" id="upd">Loading</span></header>
+<section id="home">
+ <div class="bar"><div class="row"><input id="q" placeholder="Search items" autocomplete="off">
+  <select id="sort"><option value="mean:1">Price: low to high</option><option value="mean:-1">Price: high to low</option><option value="name:1">Name</option>
+  <optgroup label="Risers (mean price)"><option value="chg_24h:-1">Risers, 24 hours</option><option value="chg_7d:-1">Risers, 7 days</option><option value="chg_30d:-1">Risers, 30 days</option></optgroup>
+  <optgroup label="Fallers (mean price)"><option value="chg_24h:1">Fallers, 24 hours</option><option value="chg_7d:1">Fallers, 7 days</option><option value="chg_30d:1">Fallers, 30 days</option></optgroup></select></div>
+  <div class="tabs" id="types"></div></div>
+ <div class="grid" id="grid"></div><p class="note" id="none" hidden>No items match.</p><div id="sent"></div>
+ <p class="note">Live item-market data: the cheapest 10% of listed units (max 100). Each bar is the change in mean price from the previous reading: blue is up, red is down. Cards show the last 7 days.</p>
+</section>
+<section id="detail" hidden>
+ <button class="back" id="back">&#8249; All items</button>
+ <div class="top"><h2 id="dn"></h2><span class="chip" id="dt"></span></div>
+ <div class="tiles" id="tiles"></div>
+ <div class="card"><div class="chead"><div id="cc"></div><div class="rng" id="rng"></div></div>
+  <div class="ctl"><div class="seg" id="basis"></div><small id="bw"></small></div>
+  <div class="pills" id="series"></div><div class="ch"><canvas id="c1"></canvas></div></div>
+</section></div>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),
+money=n=>n==null?'–':'$'+Math.round(n).toLocaleString(),
+short=n=>{const a=Math.abs(n),f=(x,d)=>x.toFixed(d).replace(/\.?0+$/,'');return'$'+(a>=1e9?f(n/1e9,2)+'b':a>=1e6?f(n/1e6,2)+'m':a>=1e4?f(n/1e3,1)+'k':Math.round(n).toLocaleString())},
+pc=n=>n==null?'–':`<span class="${n>0?'up':n<0?'dn':''}">${n>0?'+':''}${n.toFixed(1)}%</span>`,
+load=u=>new Promise(r=>Papa.parse(u,{download:true,header:true,dynamicTyping:true,skipEmptyLines:true,complete:x=>r(x.data),error:()=>r([])})),
+mark=(s,b)=>document.querySelectorAll(s+' button').forEach(x=>x.classList.toggle('on',x==b));
+const BLUE='#3b82f6',RED='#ef4444',GRAY='#64748b',MUT='#8b95ab',BN={mean:'Mean',median:'Median'},
+OVL=[['mean','Mean line','#e2e8f0'],['low','Lowest','#fbbf24'],['median','Median line','#a78bfa'],['high','Highest','#f472b6'],['market_value','Torn market value','#94a3b8']],
+RNG=[['1D',24],['1W',168],['1M',720],['All',1e9]],RL={24:'24h',168:'7d',720:'30d',1e9:'all time'},
+NICE=[900,1800,3600,7200,10800,21600,43200,86400,172800,432000,604800],
+TICKS=[10800,21600,43200,86400,172800,432000,604800,1209600,2592000,7776000];
+let rows=[],SP={},typ='All',view=[],shown=0,on=new Set(),basis='mean',range=168,cur={h:[]},c1,y0=0,rt,ver=Date.now()/3e5|0;
+function spark(v){if(!v||v.length<2)return'<div class="nodata">Collecting data</div>';
+ const lo=Math.min(...v),r=Math.max(...v)-lo||1,w=100/(v.length-1),bw=w*.78,Y=x=>37-(x-lo)/r*34,U=[],D=[],F=[];
+ for(let i=1;i<v.length;i++){const a=Y(v[i-1]),b=Y(v[i]),h=Math.max(Math.abs(a-b),.8),t=Math.min(a,b)-(Math.abs(a-b)<.8?(.8-Math.abs(a-b))/2:0);
+  (v[i]>v[i-1]?U:v[i]<v[i-1]?D:F).push(`M${((i-1)*w+w*.11).toFixed(2)} ${t.toFixed(2)}h${bw.toFixed(2)}v${h.toFixed(2)}h-${bw.toFixed(2)}z`)}
+ return`<svg class="sp" viewBox="0 0 100 40" preserveAspectRatio="none"><path d="${F.join('')}" fill="${GRAY}"/><path d="${U.join('')}" fill="${BLUE}"/><path d="${D.join('')}" fill="${RED}"/></svg>`}
+function card(r){const s=SP[r.id],ch=s&&s.length>1?(s.at(-1)/s[0]-1)*100:null;
+ return`<a class="card" href="#${r.id}"><div class="nm">${esc(r.name)}</div><small>${esc(r.type||'')}</small><div class="pr"><b>${money(r.mean)}</b>${pc(ch)}</div>${spark(s)}<small>7 days</small></a>`}
+function more(){$('#grid').insertAdjacentHTML('beforeend',view.slice(shown,shown+48).map(card).join(''));shown+=48}
+function filt(){const q=$('#q').value.toLowerCase(),[k,d]=$('#sort').value.split(':'),dir=+d,mv=k.startsWith('chg');
+ view=rows.filter(r=>(typ=='All'||r.type==typ)&&r.name.toLowerCase().includes(q)&&(!mv||(r[k]!=null&&r[k]*dir<0)));
+ view.sort((a,b)=>(a[k]==null)-(b[k]==null)||(a[k]>b[k]?1:a[k]<b[k]?-1:0)*dir);
+ $('#grid').innerHTML='';shown=0;more();$('#none').hidden=view.length>0}
+function chips(){const T=['All',...[...new Set(rows.map(r=>r.type).filter(Boolean))].sort()];
+ $('#types').innerHTML=T.map(t=>`<button data-t="${esc(t)}" class="${t==typ?'on':''}">${esc(t)}</button>`).join('')}
+async function show(id){const r=rows.find(x=>x.id==id);if(!r)return home();
+ if(!$('#home').hidden)y0=scrollY;$('#home').hidden=true;$('#detail').hidden=false;scrollTo(0,0);
+ const T=(l,v)=>`<div><small>${l}</small><b>${v}</b></div>`;$('#dn').textContent=r.name;$('#dt').textContent=r.type||'';
+ $('#tiles').innerHTML=[T('Mean price',money(r.mean)),T('Lowest',money(r.low)),T('Median',money(r.median)),T('Torn market value',money(r.market_value)),
+ T('Change 24h',pc(r.chg_24h)),T('Change 7d',pc(r.chg_7d)),T('Change 30d',pc(r.chg_30d)),T('Mean vs 7d average',pc(r.mean_vs_avg7)),
+ T('Volatility 7d',r.volatility_7d==null?'–':r.volatility_7d+'%'),T('Cost to buy 10',money(r.cost10)),T('Cost to buy 50',money(r.cost50)),T('Cost to buy 100',money(r.cost100)),
+ ...(r.supply!=null?[T('Units listed',r.supply.toLocaleString())]:[])].join('');
+ cur={h:[],loading:1};draw();const h=await load(`data/history/${id}.csv?v=${ver}`);if(location.hash.slice(1)!=id)return;cur={h};draw()}
+const stepText=s=>s<3600?s/60+' min':s<86400?s/3600+(s==3600?' hour':' hours'):s/86400+(s==86400?' day':' days');
+function draw(){c1&&c1.destroy();c1=null;
+ const A=cur.h.filter(x=>x[basis]!=null);
+ if(!A.length){$('#cc').innerHTML=`<small>${cur.loading?'Loading':'No readings yet'}</small>`;$('#bw').textContent='';return}
+ const end=A.at(-1).ts,R=A.filter(x=>x.ts>=(range>=1e8?0:end-range*3600)),span=Math.max(end-R[0].ts,3600),W=$('.ch').clientWidth||340,
+ step=NICE.find(s=>s>=span/Math.max(24,Math.min(120,Math.floor(W/7))))||NICE.at(-1),map=new Map();
+ R.forEach(x=>map.set(Math.floor(x.ts/step),x));
+ const B=[...map].map(([k,r])=>({t:k*step,r})),v=B.map(b=>b.r[basis]),cols=v.map((c,i)=>!i||c==v[i-1]?GRAY:c>v[i-1]?BLUE:RED),
+ maxL=W<520?5:9,ti=TICKS.find(x=>span/x<=maxL)||TICKS.at(-1),off=-new Date().getTimezoneOffset()*60;let pk=null;
+ const lab=B.map(b=>{const k=Math.floor((b.t+off)/ti);if(k===pk)return'';pk=k;const d=new Date((k*ti-off)*1e3);
+  return ti<86400&&d.getHours()?d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):d.toLocaleDateString([],{day:'numeric',month:'short'})});
+ if(lab[0]&&(lab[1]||lab[2]))lab[0]='';
+ const lines=OVL.filter(o=>on.has(o[0])).map(([k,l,c])=>({type:'line',label:l,data:B.map(b=>b.r[k]),borderColor:c,backgroundColor:c,borderWidth:1.6,pointRadius:0,pointHoverRadius:4,tension:.15,spanGaps:true,order:1,borderDash:k=='market_value'?[5,4]:[]})),
+ all=[...v,...lines.flatMap(l=>l.data.filter(x=>x!=null))],lo=Math.min(...all),hi=Math.max(...all),pad=(hi-lo)*.08||hi*.02||1,chg=v[0]?(v.at(-1)/v[0]-1)*100:null;
+ $('#cc').innerHTML=`<b>${money(v.at(-1))}</b> ${pc(chg)} <small>over ${RL[range]}</small>`;$('#bw').textContent=`Each bar = ${stepText(step)}`;
+ c1=new Chart($('#c1'),{type:'bar',data:{labels:lab,datasets:[{type:'bar',label:BN[basis],data:v.map((c,i)=>[i?v[i-1]:c,c]),backgroundColor:cols,borderColor:cols,borderWidth:1,borderSkipped:false,categoryPercentage:1,barPercentage:.8,minBarLength:2,order:2},...lines]},
+ options:{responsive:true,maintainAspectRatio:false,animation:{duration:250},interaction:{mode:'index',intersect:false},
+ scales:{x:{ticks:{autoSkip:false,maxRotation:0,color:MUT,font:{size:11}},grid:{color:c=>lab[c.index]?'#ffffff1a':'transparent',drawTicks:false}},
+  y:{min:Math.max(0,lo-pad),max:hi+pad,ticks:{color:MUT,callback:x=>short(x)},grid:{color:'#ffffff0d'}}},
+ plugins:{legend:{display:false},tooltip:{backgroundColor:'#0d1322ee',borderColor:'#ffffff22',borderWidth:1,padding:10,callbacks:{
+  title:i=>new Date(B[i[0].dataIndex].t*1e3).toLocaleString([],step>=86400?{month:'short',day:'numeric',year:'numeric'}:{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}),
+  label:c=>{if(c.dataset.type!='bar')return`${c.dataset.label}: ${money(c.parsed.y)}`;const[o,cl]=c.raw,i=c.dataIndex;if(!i)return`${BN[basis]}: ${money(cl)} (start)`;
+   const d=cl-o;return`${BN[basis]}: ${money(cl)}  ${d>0?'+':d<0?'-':''}${money(Math.abs(d))} (${d>0?'+':''}${(o?d/o*100:0).toFixed(2)}%)`}}}}}})}
+function home(){$('#detail').hidden=true;$('#home').hidden=false;requestAnimationFrame(()=>scrollTo(0,y0))}
+const route=()=>{const id=location.hash.slice(1);id?show(id):home()};
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.t!=null){typ=d.t;chips();filt()}
+ else if(d.h){range=+d.h;mark('#rng',b);draw()}
+ else if(d.b){basis=d.b;mark('#basis',b);draw()}
+ else if(d.s){on.has(d.s)?on.delete(d.s):on.add(d.s);b.classList.toggle('on');draw()}
+ else if(b.id=='back')location.hash=''});
+$('#rng').innerHTML=RNG.map(([l,h])=>`<button data-h="${h}" class="${h==range?'on':''}">${l}</button>`).join('');
+$('#basis').innerHTML=Object.entries(BN).map(([k,l])=>`<button data-b="${k}" class="${k==basis?'on':''}">Bars: ${l}</button>`).join('');
+$('#series').innerHTML=OVL.map(s=>`<button data-s="${s[0]}" style="--c:${s[2]}">${s[1]}</button>`).join('');
+$('#q').oninput=filt;$('#sort').onchange=filt;addEventListener('hashchange',route);
+addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>!$('#detail').hidden&&draw(),200)});
+Chart.defaults.font.family='Inter,system-ui,sans-serif';
+new IntersectionObserver(e=>e[0].isIntersecting&&shown<view.length&&more(),{rootMargin:'800px'}).observe($('#sent'));
+(async()=>{const [m,r,sp]=await Promise.all([fetch('data/meta.json?v='+ver).then(x=>x.ok?x.json():null).catch(()=>null),load('data/latest.csv?v='+ver),fetch('data/spark.json?v='+ver).then(x=>x.ok?x.json():{}).catch(()=>({}))]);
+ rows=r.filter(x=>x.mean!=null);SP=sp;
+ if(!m||!rows.length){$('#upd').textContent='Collecting first readings';$('#none').textContent='No data yet. Readings appear after the collector has run twice.';$('#none').hidden=false;return}
+ const mn=Math.max(0,Math.round((Date.now()/1e3-m.updated)/60));
+ $('#upd').textContent=`Updated ${mn<90?mn+' min':(mn/60).toFixed(1)+' h'} ago · ${rows.length} items`;chips();filt();route()})().catch(()=>$('#upd').textContent='Could not load data');
+</script></body></html>
