@@ -72,7 +72,7 @@ load=u=>new Promise(r=>Papa.parse(u,{download:true,header:true,dynamicTyping:tru
 mark=(s,b)=>document.querySelectorAll(s+' button').forEach(x=>x.classList.toggle('on',x==b));
 const BLUE='#3b82f6',RED='#ef4444',GRAY='#64748b',MUT='#8b95ab',BN={mean:'Mean',median:'Median'},
 OVL=[['mean','Mean line','#e2e8f0'],['low','Lowest','#fbbf24'],['median','Median line','#a78bfa'],['high','Highest','#f472b6'],['market_value','Torn market value','#94a3b8']],
-RNG=[['1D',24],['1W',168],['1M',720],['All',1e9]],RL={24:'24h',168:'7d',720:'30d',1e9:'all time'},
+RNG=[['1D',24],['1W',168],['1M',720],['1Y',8760],['All',1e9]],RL={24:'24h',168:'7d',720:'30d',8760:'1y',1e9:'all time'},
 NICE=[900,1800,3600,7200,10800,21600,43200,86400,172800,432000,604800],
 TICKS=[10800,21600,43200,86400,172800,432000,604800,1209600,2592000,7776000];
 let rows=[],SP={},typ='All',view=[],shown=0,on=new Set(),basis='mean',range=168,cur={h:[]},c1,y0=0,rt,ver=Date.now()/3e5|0;
@@ -99,27 +99,31 @@ async function show(id){const r=rows.find(x=>x.id==id);if(!r)return home();
  ...(r.supply!=null?[T('Units listed',r.supply.toLocaleString())]:[])].join('');
  cur={h:[],loading:1};draw();const h=await load(`data/history/${id}.csv?v=${ver}`);if(location.hash.slice(1)!=id)return;cur={h};draw()}
 const stepText=s=>s<3600?s/60+' min':s<86400?s/3600+(s==3600?' hour':' hours'):s/86400+(s==86400?' day':' days');
+const med=a=>{a=a.filter(x=>x!=null).sort((x,y)=>x-y);const n=a.length;return n?(a[(n-1)>>1]+a[n>>1])/2:null};
 function draw(){c1&&c1.destroy();c1=null;
  const A=cur.h.filter(x=>x[basis]!=null);
  if(!A.length){$('#cc').innerHTML=`<small>${cur.loading?'Loading':'No readings yet'}</small>`;$('#bw').textContent='';return}
  const end=A.at(-1).ts,R=A.filter(x=>x.ts>=(range>=1e8?0:end-range*3600)),span=Math.max(end-R[0].ts,3600),W=$('.ch').clientWidth||340,
- step=NICE.find(s=>s>=span/Math.max(24,Math.min(120,Math.floor(W/7))))||NICE.at(-1),map=new Map();
- R.forEach(x=>map.set(Math.floor(x.ts/step),x));
- const B=[...map].map(([k,r])=>({t:k*step,r})),v=B.map(b=>b.r[basis]),cols=v.map((c,i)=>!i||c==v[i-1]?GRAY:c>v[i-1]?BLUE:RED),
+ daily=end-R[0].ts>14*86400,step=NICE.find(s=>s>=Math.max(daily?86400:900,span/Math.max(24,Math.min(120,Math.floor(W/7)))))||NICE.at(-1),map=new Map();
+ R.forEach(x=>{const k=Math.floor(x.ts/step);map.has(k)?map.get(k).push(x):map.set(k,[x])});
+ const pick=g=>daily?Object.fromEntries(OVL.map(o=>o[0]).map(c=>[c,med(g.map(x=>x[c]))])):g.at(-1),B=[];
+ for(let k=Math.floor(R[0].ts/step);k<=Math.floor(end/step);k++)B.push({t:k*step,r:map.has(k)?pick(map.get(k)):{}});
+ let p=null;const v=B.map(b=>b.r[basis]??null),vals=v.filter(x=>x!=null),first=v.findIndex(x=>x!=null),
+ bars=v.map(c=>{if(c==null)return null;const o=p??c;p=c;return[o,c]}),cols=bars.map(b=>!b||b[0]==b[1]?GRAY:b[1]>b[0]?BLUE:RED),
  maxL=W<520?5:9,ti=TICKS.find(x=>span/x<=maxL)||TICKS.at(-1),off=-new Date().getTimezoneOffset()*60;let pk=null;
  const lab=B.map(b=>{const k=Math.floor((b.t+off)/ti);if(k===pk)return'';pk=k;const d=new Date((k*ti-off)*1e3);
   return ti<86400&&d.getHours()?d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):d.toLocaleDateString([],{day:'numeric',month:'short'})});
  if(lab[0]&&(lab[1]||lab[2]))lab[0]='';
- const lines=OVL.filter(o=>on.has(o[0])).map(([k,l,c])=>({type:'line',label:l,data:B.map(b=>b.r[k]),borderColor:c,backgroundColor:c,borderWidth:1.6,pointRadius:0,pointHoverRadius:4,tension:.15,spanGaps:true,order:1,borderDash:k=='market_value'?[5,4]:[]})),
- all=[...v,...lines.flatMap(l=>l.data.filter(x=>x!=null))],lo=Math.min(...all),hi=Math.max(...all),pad=(hi-lo)*.08||hi*.02||1,chg=v[0]?(v.at(-1)/v[0]-1)*100:null;
- $('#cc').innerHTML=`<b>${money(v.at(-1))}</b> ${pc(chg)} <small>over ${RL[range]}</small>`;$('#bw').textContent=`Each bar = ${stepText(step)}`;
- c1=new Chart($('#c1'),{type:'bar',data:{labels:lab,datasets:[{type:'bar',label:BN[basis],data:v.map((c,i)=>[i?v[i-1]:c,c]),backgroundColor:cols,borderColor:cols,borderWidth:1,borderSkipped:false,categoryPercentage:1,barPercentage:.8,minBarLength:2,order:2},...lines]},
+ const lines=OVL.filter(o=>on.has(o[0])).map(([k,l,c])=>({type:'line',label:l,data:B.map(b=>b.r[k]??null),borderColor:c,backgroundColor:c,borderWidth:1.6,pointRadius:0,pointHoverRadius:4,tension:.15,spanGaps:true,order:1,borderDash:k=='market_value'?[5,4]:[]})),
+ all=[...vals,...lines.flatMap(l=>l.data.filter(x=>x!=null))],lo=Math.min(...all),hi=Math.max(...all),pad=(hi-lo)*.08||hi*.02||1,chg=vals[0]?(vals.at(-1)/vals[0]-1)*100:null;
+ $('#cc').innerHTML=`<b>${money(A.at(-1)[basis])}</b> ${pc(chg)} <small>over ${RL[range]}</small>`;$('#bw').textContent=`Each bar = ${stepText(step)}${daily?' (median)':''}`;
+ c1=new Chart($('#c1'),{type:'bar',data:{labels:lab,datasets:[{type:'bar',label:BN[basis],data:bars,backgroundColor:cols,borderColor:cols,borderWidth:1,borderSkipped:false,categoryPercentage:1,barPercentage:.8,minBarLength:2,order:2},...lines]},
  options:{responsive:true,maintainAspectRatio:false,animation:{duration:250},interaction:{mode:'index',intersect:false},
  scales:{x:{ticks:{autoSkip:false,maxRotation:0,color:MUT,font:{size:11}},grid:{color:c=>lab[c.index]?'#ffffff1a':'transparent',drawTicks:false}},
   y:{min:Math.max(0,lo-pad),max:hi+pad,ticks:{color:MUT,callback:x=>short(x)},grid:{color:'#ffffff0d'}}},
- plugins:{legend:{display:false},tooltip:{backgroundColor:'#0d1322ee',borderColor:'#ffffff22',borderWidth:1,padding:10,callbacks:{
-  title:i=>new Date(B[i[0].dataIndex].t*1e3).toLocaleString([],step>=86400?{month:'short',day:'numeric',year:'numeric'}:{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}),
-  label:c=>{if(c.dataset.type!='bar')return`${c.dataset.label}: ${money(c.parsed.y)}`;const[o,cl]=c.raw,i=c.dataIndex;if(!i)return`${BN[basis]}: ${money(cl)} (start)`;
+ plugins:{legend:{display:false},tooltip:{backgroundColor:'#0d1322ee',borderColor:'#ffffff22',borderWidth:1,padding:10,filter:i=>i.raw!=null,callbacks:{
+  title:i=>!i.length?'':new Date(B[i[0].dataIndex].t*1e3).toLocaleString([],step>=86400?{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'}:{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}),
+  label:c=>{if(c.dataset.type!='bar')return`${c.dataset.label}: ${money(c.parsed.y)}`;const[o,cl]=c.raw,i=c.dataIndex;if(i==first)return`${BN[basis]}: ${money(cl)} (start)`;
    const d=cl-o;return`${BN[basis]}: ${money(cl)}  ${d>0?'+':d<0?'-':''}${money(Math.abs(d))} (${d>0?'+':''}${(o?d/o*100:0).toFixed(2)}%)`}}}}}})}
 function home(){$('#detail').hidden=true;$('#home').hidden=false;requestAnimationFrame(()=>scrollTo(0,y0))}
 const route=()=>{const id=location.hash.slice(1);id?show(id):home()};
