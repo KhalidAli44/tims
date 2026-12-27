@@ -78,11 +78,14 @@ def write_state(items, now):
     STATE.write_text(json.dumps({"ts": now, "items": items}, separators=(",", ":")))
 
 def compact(df, now):
-    """Keep full-resolution rows for RAW_DAYS, then one row per day, so the published site stays small."""
-    cut = now - RAW_DAYS * 86400
+    """Keep every reading for RAW_DAYS; older days become one row holding the median of that day's readings."""
+    cut = (now - RAW_DAYS * 86400) // 86400 * 86400     # whole UTC days only, so each day is summarised exactly once
     old, recent = df[df.ts < cut], df[df.ts >= cut]
     if old.empty: return df
-    return pd.concat([old.groupby(old.ts // 86400).tail(1), recent], ignore_index=True)
+    old = old.apply(pd.to_numeric, errors="coerce")
+    daily = old.groupby(old.ts // 86400).median().round(2)
+    daily["ts"] = daily["ts"].astype("int64")
+    return pd.concat([daily[HCOLS], recent], ignore_index=True)
 
 def derive(df):
     """Time-based metrics from the mean price only (the lowest price can be an anomaly)."""
